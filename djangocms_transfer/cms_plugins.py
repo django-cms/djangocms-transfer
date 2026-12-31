@@ -142,7 +142,7 @@ class PluginImporter(CMSPluginBase):
 
     @classmethod
     def export_plugins_view(cls, request):
-        if not request.user.is_staff:
+        if not request.user.is_active or not request.user.is_staff:
             raise PermissionDenied
 
         form = PluginExportForm(request.GET or None)
@@ -150,7 +150,9 @@ class PluginImporter(CMSPluginBase):
         if not form.is_valid():
             return HttpResponseBadRequest(_("Form received unexpected values."))
 
-        # TODO: Check permissions
+        if not form.has_export_permission(request.user):
+            raise PermissionDenied
+
         filename = form.get_filename()
         response = HttpResponse(form.run_export(), content_type='application/json')
         response['Content-Disposition'] = f'attachment; filename={filename}'

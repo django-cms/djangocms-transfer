@@ -255,3 +255,75 @@ class PluginImporterTestCase(FunctionalityBaseTestCase):
             exported_data = json.loads(response.content)["placeholders"]
             self.assertEqual(exported_data[0]["placeholder"], "content")
             self.assertEqual(len(exported_data[0]["plugins"]), 0)
+
+
+class ExportPermissionTestCase(FunctionalityBaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.plugin = self._create_plugin()
+        self.placeholder = self.plugin.placeholder
+        self.urls = [
+            admin_reverse("cms_export_plugins") + f"?language=en&{key}={value}"
+            for key, value in (
+                ("cms_pagecontent", self.page_content.pk),
+                ("placeholder", self.placeholder.pk),
+                ("plugin", self.plugin.pk),
+            )
+        ]
+
+    def assertExportStatus(self, user, status_code):
+        with self.login_user_context(user):
+            for url in self.urls:
+                with self.subTest(url=url):
+                    response = self.client.get(url)
+                    self.assertEqual(response.status_code, status_code)
+                    if status_code != 200:
+                        self.assertNotContains(response, self.TEXT_BODY, status_code=status_code)
+
+    def test_staff_without_permissions_cannot_export(self):
+        self.assertExportStatus(self._create_user("staff", is_staff=True, is_superuser=False), 403)
+
+    @override_settings(CMS_PERMISSION=True)
+    def test_staff_without_permissions_cannot_export_restricted_page(self):
+        from cms.models import PagePermission
+
+        member = self._create_user("member", is_staff=False, is_superuser=False)
+        PagePermission.objects.create(page=self.page, user=member, can_view=True, can_change=False)
+        self.assertExportStatus(self._create_user("staff", is_staff=True, is_superuser=False), 403)
+
+    @override_settings(CMS_PERMISSION=True)
+    def test_page_permissions_are_respected(self):
+        from cms.models import PagePermission
+
+        user = self._create_user("editor", is_staff=True, is_superuser=False)
+        self.add_permission(user, "change_page")
+        # Model permission alone is not enough with CMS_PERMISSION=True
+        self.assertExportStatus(user, 403)
+        PagePermission.objects.create(page=self.page, user=user, can_change=True)
+        self.assertExportStatus(type(user).objects.get(pk=user.pk), 200)
+
+    @override_settings(CMS_PERMISSION=False)
+    def test_staff_with_change_permission_can_export(self):
+        user = self._create_user("editor", is_staff=True, is_superuser=False)
+        self.add_permission(user, "change_page")
+        self.assertExportStatus(type(user).objects.get(pk=user.pk), 200)
+
+    def test_superuser_can_export(self):
+        self.assertExportStatus(self.get_superuser(), 200)
+
+    def test_inactive_and_anonymous_users_cannot_export(self):
+        for url in self.urls:
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_foreign_clipboard_is_not_exported(self):
+        from cms.api import add_plugin
+        from cms.models import Placeholder
+
+        clipboard = Placeholder.objects.create(slot="clipboard")
+        plugin = add_plugin(clipboard, "TextPlugin", "en", body="private clipboard")
+        user = self._create_user("editor", is_staff=True, is_superuser=False)
+        self.add_permission(user, "change_page")
+        with self.login_user_context(type(user).objects.get(pk=user.pk)):
+            for key, value in (("placeholder", clipboard.pk), ("plugin", plugin.pk)):
+                response = self.client.get(admin_reverse("cms_export_plugins") + f"?language=en&{key}={value}")
+                self.assertEqual(response.status_code, 403)
