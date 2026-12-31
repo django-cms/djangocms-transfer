@@ -2,6 +2,17 @@
 Changelog
 =========
 
+2.1.1 (2026-12-31)
+==================
+
+* Security: The export view now requires change permission on the exported
+  page, placeholder, or plugin. Previously, any staff user could export the
+  content of pages they were not allowed to view or edit (CWE-862). Reported
+  by Vishal Belbase (@Vishalmbelbase).
+* Placeholders that are not attached to an object, such as other users'
+  clipboards, can only be exported by superusers.
+* The export view rejects inactive users.
+
 2.1.0 (2026-11-12)
 ==================
 

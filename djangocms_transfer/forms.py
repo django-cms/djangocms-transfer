@@ -75,6 +75,19 @@ class ExportImportForm(forms.Form):
 
 
 class PluginExportForm(ExportImportForm):
+    def has_export_permission(self, user):
+        """Exporting discloses the full content, so it requires change
+        permission on the source: the same permission that reveals the export
+        menu items in the toolbar and the structure board."""
+        data = self.cleaned_data
+        cms_pagecontent = data["cms_pagecontent"]
+        if cms_pagecontent:
+            return cms_pagecontent.has_placeholder_change_permission(user)
+        placeholder = data["placeholder"] or data["plugin"].placeholder
+        # Placeholders without a source (e.g., other users' clipboards) are
+        # only available to superusers.
+        return placeholder is not None and placeholder.has_change_permission(user)
+
     def get_filename(self):
         data = self.cleaned_data
         language = data["language"]

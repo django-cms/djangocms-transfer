@@ -1,4 +1,4 @@
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 def browser_clipboard_enabled():
     from django.conf import settings
